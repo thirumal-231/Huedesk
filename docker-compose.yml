@@ -1,0 +1,68 @@
+# docker-compose describes the "infrastructure" the app needs, so one command starts all of it.
+# Each entry under `services` is one container (a small isolated machine running one program).
+services:
+
+  # --- The database ---------------------------------------------------------------
+  postgres:
+    # Official Postgres 17 with the pgvector extension already installed.
+    # pgvector adds a `vector` column type, so embeddings can live next to normal tables.
+    image: pgvector/pgvector:pg17
+    environment:            # the container creates this user/password/database on first start
+      POSTGRES_USER: huedesk
+      POSTGRES_PASSWORD: huedesk
+      POSTGRES_DB: huedesk
+    # "host:container". Inside the container Postgres listens on 5432; on your Mac it is
+    # reachable at localhost:5433, so it can't clash with another Postgres on 5432.
+    ports: ["5433:5432"]
+    # Containers are disposable. A named volume keeps the data when the container is deleted.
+    # This line tells Docker: "when the container looks at /var/lib/postgresql/data,
+    # show it the huedesk_pgdata/_data folder." (huedesk_ = project-name prefix Compose adds.)
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # Docker runs this every 5s; the container counts as "healthy" once Postgres accepts connections.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U huedesk"]
+      interval: 5s
+      retries: 10
+
+  # --- File storage (uploaded documents now, images/videos later) -------------------
+  storage:
+    # RustFS: an open-source, S3-compatible object store (a drop-in for MinIO, which stopped
+    # publishing Docker images). Code written against it works unchanged on Amazon S3 or
+    # Cloudflare R2 in production: only the endpoint URL and keys change.
+    image: rustfs/rustfs:latest
+    # The argument is the folder inside the container where files are stored.
+    command: /data
+    environment:            # these act as the S3 access key / secret key
+      RUSTFS_ACCESS_KEY: huedesk
+      RUSTFS_SECRET_KEY: huedesk-secret
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"         # the S3 API, used by the server
+      - "9001:9001"         # a web UI for you: http://localhost:9001
+    # This line tells Docker: "when the container looks at /data,
+    # show it the huedesk_storagedata/_data folder."
+    volumes: [storagedata:/data]
+
+  # --- The AI models (optional here) -------------------------------------------------
+  # `profiles` means this service does NOT start with a plain `docker compose up`.
+  # On a Mac, run Ollama natively instead: Docker on macOS can't use the GPU, so models would be slow.
+  # On a Linux GPU server: docker compose --profile ollama up -d
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]  # Ollama's HTTP API; the server calls it for embeddings and chat
+    # Downloaded models are large; keep them across restarts.
+    # This line tells Docker: "when the container looks at /root/.ollama,
+    # show it the huedesk_ollama/_data folder." (Not your Mac's ~/.ollama.)
+    volumes: [ollama:/root/.ollama]
+    # Uncomment on a machine with an NVIDIA GPU (needs the NVIDIA container toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+# The named volumes used above. Docker manages where they live on disk.
+volumes:
+  pgdata:
+  storagedata:
+  ollama:

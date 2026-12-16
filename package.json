@@ -1,0 +1,13 @@
+{
+  "name": "huedesk",
+  "private": true,
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev": "npm run dev --workspace server & npm run dev --workspace web",
+    "dev:server": "npm run dev --workspace server",
+    "dev:web": "npm run dev --workspace web",
+    "migrate": "npm run migrate --workspace server",
+    "test": "npm test --workspace server",
+    "typecheck": "npm run typecheck --workspaces"
+  }
+}
