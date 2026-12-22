@@ -6,6 +6,8 @@ import {
 } from 'drizzle-orm/pg-core';
 
 export type Source = { chunkId: string; documentId: string; title: string; heading: string | null; score: number };
+/** A photo attached to a message. `key` is its path in object storage (only the API can read it). */
+export type Attachment = { key: string; mime: string; size: number; description: string | null };
 
 export const stores = pgTable('stores', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -71,6 +73,7 @@ export const messages = pgTable('messages', {
   role: text('role', { enum: ['user', 'assistant', 'agent', 'system'] }).notNull(),
   content: text('content').notNull(),
   sources: jsonb('sources').$type<Source[]>().notNull().default([]),
+  attachments: jsonb('attachments').$type<Attachment[]>().notNull().default([]),
   lowConfidence: boolean('low_confidence').notNull().default(false),
   feedback: text('feedback', { enum: ['up', 'down'] }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

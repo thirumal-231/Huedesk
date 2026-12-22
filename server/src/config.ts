@@ -19,6 +19,7 @@ const schema = z.object({
   OLLAMA_URL: z.string().default('http://localhost:11434'),
   CHAT_MODEL: z.string().default('qwen3:8b'),
   EMBED_MODEL: z.string().default('bge-m3'),
+  VISION_MODEL: z.string().default('qwen3-vl:8b'), // reads photos staff attach in chat
   EMBED_DIM: z.coerce.number().default(1024),
 
   RAG_TOP_K: z.coerce.number().default(6),
