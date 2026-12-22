@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { env } from '../config.js';
 import { db, schema } from '../db/index.js';
@@ -15,7 +15,11 @@ async function ownConversation(req: Request, res: Response) {
   const [conv] = await db
     .select()
     .from(schema.conversations)
-    .where(and(eq(schema.conversations.id, String(req.params.id)), eq(schema.conversations.userId, req.user!.id)));
+    .where(and(
+      eq(schema.conversations.id, String(req.params.id)),
+      eq(schema.conversations.userId, req.user!.id),
+      isNull(schema.conversations.deletedAt), // deleted chats behave as if they don't exist
+    ));
   if (!conv) res.status(404).json({ error: 'Conversation not found' });
   return conv;
 }
@@ -24,7 +28,7 @@ chatRouter.get('/conversations', async (req, res) => {
   const rows = await db
     .select()
     .from(schema.conversations)
-    .where(eq(schema.conversations.userId, req.user!.id))
+    .where(and(eq(schema.conversations.userId, req.user!.id), isNull(schema.conversations.deletedAt)))
     .orderBy(desc(schema.conversations.updatedAt))
     .limit(100);
   res.json(rows);
@@ -33,6 +37,30 @@ chatRouter.get('/conversations', async (req, res) => {
 chatRouter.post('/conversations', async (req, res) => {
   const [conv] = await db.insert(schema.conversations).values({ userId: req.user!.id }).returning();
   res.status(201).json(conv);
+});
+
+const renameBody = z.object({ title: z.string().trim().min(1).max(120) });
+
+// Rename a chat. updatedAt is left alone so renaming doesn't move it to the top of the list.
+chatRouter.patch('/conversations/:id', async (req, res) => {
+  const parsed = renameBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'title is required (max 120 chars)' });
+  const conv = await ownConversation(req, res);
+  if (!conv) return;
+  const [updated] = await db
+    .update(schema.conversations)
+    .set({ title: parsed.data.title })
+    .where(eq(schema.conversations.id, conv.id))
+    .returning();
+  res.json(updated);
+});
+
+// "Delete" for the owner = hide it. The data stays for admins (see migration 002).
+chatRouter.delete('/conversations/:id', async (req, res) => {
+  const conv = await ownConversation(req, res);
+  if (!conv) return;
+  await db.update(schema.conversations).set({ deletedAt: new Date() }).where(eq(schema.conversations.id, conv.id));
+  res.status(204).end();
 });
 
 chatRouter.get('/conversations/:id/messages', async (req, res) => {

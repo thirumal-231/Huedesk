@@ -6,7 +6,7 @@ export const adminConversationsRouter = Router();
 
 adminConversationsRouter.get('/conversations', async (_req, res) => {
   const { rows } = await pool.query(`
-    SELECT c.id, c.title, c.status, c.created_at, c.updated_at,
+    SELECT c.id, c.title, c.status, c.created_at, c.updated_at, c.deleted_at,
            u.name AS user_name, u.email AS user_email, u.phone AS user_phone,
            count(m.id)::int AS message_count,
            count(m.id) FILTER (WHERE m.feedback = 'up')::int   AS thumbs_up,

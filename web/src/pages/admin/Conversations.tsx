@@ -3,7 +3,7 @@ import MessageList from '../../components/MessageList';
 import { useApi, type Message } from '../../lib/api';
 
 type Row = {
-  id: string; title: string; status: string; updated_at: string;
+  id: string; title: string; status: string; updated_at: string; deleted_at: string | null;
   user_name: string | null; user_email: string | null; user_phone: string | null;
   message_count: number; thumbs_up: number; thumbs_down: number; low_confidence: number;
 };
@@ -59,6 +59,8 @@ export default function Conversations() {
                   <div className="flex items-center gap-2">
                     <span className="flex-1 truncate font-medium">{r.title}</span>
                     {r.status === 'escalated' && <span className="rounded-full bg-amber-100 px-2 text-xs text-amber-800">escalated</span>}
+                    {/* the staff member deleted it from their list; we keep it here for support */}
+                    {r.deleted_at && <span className="rounded-full bg-slate-100 px-2 text-xs text-slate-500">deleted by user</span>}
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">
                     {r.user_name ?? r.user_email ?? r.user_phone} · {r.message_count} msgs · 👍 {r.thumbs_up} 👎 {r.thumbs_down}

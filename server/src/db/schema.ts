@@ -61,6 +61,8 @@ export const conversations = pgTable('conversations', {
   status: text('status', { enum: ['bot', 'escalated', 'resolved'] }).notNull().default('bot'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  // set when the owner deletes the chat; hidden from them, still visible to admins
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 export const messages = pgTable('messages', {
