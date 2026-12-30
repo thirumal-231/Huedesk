@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chunkText, embeddingInput, estimateTokens, splitSections } from '../src/ingest/chunk.js';
 import { htmlToMarkdown } from '../src/ingest/parse.js';
-import { sniffImage } from '../src/lib/image.js';
-import { buildAnswerMessages, buildContext, detectLang, notSureMessage, withPhoto } from '../src/rag/prompt.js';
+import { buildAnswerMessages, buildContext, detectLang, notSureMessage } from '../src/rag/prompt.js';
 import { keywordQuery, rrfMerge } from '../src/rag/rrf.js';
 import type { RetrievedChunk } from '../src/rag/retrieve.js';
 import { detectSmallTalk, smallTalkReply } from '../src/rag/smalltalk.js';
@@ -117,27 +116,5 @@ describe('small talk', () => {
     expect(smallTalkReply({ intent: 'greeting', lang: 'en' })).toMatch(/HueDesk assistant/);
     expect(smallTalkReply({ intent: 'greeting', lang: 'hi' })).toMatch(/नमस्ते/);
     expect(smallTalkReply({ intent: 'identity', lang: 'hinglish' })).toMatch(/Talk to support/);
-  });
-});
-
-describe('chat photos', () => {
-  it('recognises JPEG and PNG by their bytes, whatever the browser claims', () => {
-    expect(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]))).toEqual({ mime: 'image/jpeg', ext: 'jpg' });
-    expect(sniffImage(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]))).toEqual({ mime: 'image/png', ext: 'png' });
-    expect(sniffImage(Buffer.from('<svg onload="alert(1)">'))).toBeNull();
-    expect(sniffImage(Buffer.alloc(0))).toBeNull();
-  });
-
-  it('adds the photo description to the text the models read', () => {
-    expect(withPhoto('Link not working', null)).toBe('Link not working');
-    expect(withPhoto('Link not working', 'Error: USB not detected')).toBe('Link not working\n\n[Photo: Error: USB not detected]');
-    expect(withPhoto('', 'Error: USB not detected')).toMatch(/only a photo[\s\S]*\[Photo: Error: USB not detected\]/);
-  });
-
-  it('keeps the reply language from what was typed, not the English photo description', () => {
-    const msgs = buildAnswerMessages([], 'USB connect nahi ho raha', [], 'Dialog says: USB device not recognized');
-    const last = msgs[msgs.length - 1]!.content;
-    expect(last).toMatch(/\[Photo: Dialog says: USB device not recognized\]/);
-    expect(last).toMatch(/Hinglish/);
   });
 });

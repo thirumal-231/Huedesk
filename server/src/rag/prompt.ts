@@ -48,14 +48,7 @@ Rules:
 - Cite the passages you used like [1] or [2] at the end of the relevant step.
 - Reply in the same language and script the user wrote in: English → English; Hindi in Devanagari → Hindi in Devanagari; Hindi in Latin letters (Hinglish) → Hinglish. Keep product and button names (Link, USB, Meta Quest, Settings) in English.
 - If the problem might need hardware replacement or the steps didn't help, suggest talking to support.
-- If the user attached a photo, you get a description of it in [Photo: ...]. Use it to understand the problem (for example the exact error text), but still answer only from the passages.
 - Be polite and brief. No greetings or sign-offs beyond one short line.`;
-
-/** The user's text plus what their photo shows, as one message the text-only models can read. */
-export function withPhoto(text: string, photo?: string | null): string {
-  if (!photo) return text;
-  return `${text || '(The user sent only a photo.)'}\n\n[Photo: ${photo}]`;
-}
 
 export function buildContext(chunks: RetrievedChunk[]): string {
   return chunks
@@ -67,13 +60,11 @@ export function buildAnswerMessages(
   history: { role: 'user' | 'assistant'; content: string }[],
   question: string,
   chunks: RetrievedChunk[],
-  photo?: string | null, // what the attached photo shows, from describeImage()
 ): ChatMessage[] {
   return [
     { role: 'system', content: `${SYSTEM_PROMPT}\n\nContext passages:\n\n${buildContext(chunks)}` },
     ...history.slice(-6),
-    // language is decided from what the user typed, not the (English) photo description
-    { role: 'user', content: `${withPhoto(question, photo)}\n\n(${LANGUAGE_INSTRUCTION[detectLang(question)]})` },
+    { role: 'user', content: `${question}\n\n(${LANGUAGE_INSTRUCTION[detectLang(question)]})` },
   ];
 }
 
@@ -81,7 +72,6 @@ export function buildAnswerMessages(
 export function buildRewriteMessages(
   history: { role: 'user' | 'assistant'; content: string }[],
   question: string,
-  photo?: string | null,
 ): ChatMessage[] {
   const transcript = history
     .slice(-6)
@@ -93,7 +83,7 @@ export function buildRewriteMessages(
       content:
         'Rewrite the user\'s last message as one standalone English search query about the Color Ideas VR app or Meta Quest headset, using the conversation for missing details. Output only the query, nothing else.',
     },
-    { role: 'user', content: `Conversation:\n${transcript || '(none)'}\n\nLast message: ${withPhoto(question, photo)}` },
+    { role: 'user', content: `Conversation:\n${transcript}\n\nLast message: ${question}` },
   ];
 }
 

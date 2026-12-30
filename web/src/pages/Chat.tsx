@@ -23,7 +23,6 @@ export default function Chat() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [streaming, setStreaming] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null); // e.g. "Looking at your photo…"
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null); // chat whose title is being edited
@@ -46,7 +45,7 @@ export default function Chat() {
       .catch((e) => setError(e.message));
   }, [conversationId, request]);
 
-  const send = async (text: string, image: Blob | null = null) => {
+  const send = async (text: string) => {
     setError(null);
     let conv = conversation;
     if (!conv) {
@@ -56,23 +55,18 @@ export default function Chat() {
       navigate(`/c/${conv.id}`);
     }
     const pendingId = `pending-${Date.now()}`;
-    // show the photo straight away from memory; the saved copy replaces it once the server has it
-    const localImageUrl = image ? URL.createObjectURL(image) : undefined;
-    setMessages((m) => [...m, { id: pendingId, conversationId: conv.id, role: 'user', content: text, sources: [], attachments: [], localImageUrl, lowConfidence: false, feedback: null, createdAt: new Date().toISOString() }]);
+    setMessages((m) => [...m, { id: pendingId, conversationId: conv.id, role: 'user', content: text, sources: [], lowConfidence: false, feedback: null, createdAt: new Date().toISOString() }]);
     setStreaming('');
     try {
-      await sendMessage(conv.id, text, image, {
-        // keep the local preview on the saved message so the photo doesn't flicker while reloading
-        user: (msg) => setMessages((m) => m.map((x) => (x.id === pendingId ? { ...msg, localImageUrl } : x))),
-        status: setStatus,
-        token: (t) => { setStatus(null); setStreaming((s) => (s ?? '') + t); },
+      await sendMessage(conv.id, text, {
+        user: (msg) => setMessages((m) => m.map((x) => (x.id === pendingId ? msg : x))),
+        token: (t) => setStreaming((s) => (s ?? '') + t),
         done: (msg) => { setStreaming(null); setMessages((m) => [...m, msg]); },
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
       setStreaming(null);
-      setStatus(null);
       skipLoadFor.current = null;
       loadConversations();
     }
@@ -200,7 +194,6 @@ export default function Chat() {
               <MessageList
                 messages={messages}
                 streaming={streaming}
-                status={status}
                 onFeedback={feedback}
                 onEscalate={escalate}
                 escalated={conversation?.status === 'escalated'}
