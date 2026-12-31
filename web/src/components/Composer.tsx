@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { ArrowUpIcon } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 
 export default function Composer({ disabled, onSend }: { disabled: boolean; onSend: (text: string) => void }) {
   const [text, setText] = useState('');
@@ -11,24 +13,26 @@ export default function Composer({ disabled, onSend }: { disabled: boolean; onSe
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); submit(); }}
-      className="flex items-end gap-2 border-t bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      // env(safe-area-inset-bottom) keeps the box above the iPhone home bar
+      className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      {/* Phase 2/4: attach image/video and voice buttons go here */}
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
-        rows={1}
-        placeholder="Describe your problem… (English or हिंदी)"
-        className="max-h-40 min-h-[2.75rem] flex-1 resize-none rounded-xl border px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-      />
-      <button
-        type="submit"
-        disabled={disabled || !text.trim()}
-        className="h-11 rounded-xl bg-indigo-600 px-4 font-medium text-white disabled:opacity-40"
-      >
-        Send
-      </button>
+      <InputGroup>
+        {/* the shadcn textarea grows with its text; max-h-40 is where it starts to scroll */}
+        <InputGroupTextarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+          rows={1}
+          aria-label="Your message"
+          placeholder="Describe your problem… (English or हिंदी)"
+          className="max-h-40 min-h-12 py-3 pl-4"
+        />
+        <InputGroupAddon align="inline-end" className="self-end">
+          <InputGroupButton type="submit" variant="default" size="icon-sm" disabled={disabled || !text.trim()} aria-label="Send" title="Send">
+            <ArrowUpIcon />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
     </form>
   );
 }

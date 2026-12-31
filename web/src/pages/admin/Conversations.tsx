@@ -1,4 +1,11 @@
 import { useEffect, useState } from 'react';
+import { CheckIcon, CircleCheckIcon, MessageSquareTextIcon, ThumbsDownIcon, ThumbsUpIcon } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
+import { Skeleton } from '@/components/ui/skeleton';
 import MessageList from '../../components/MessageList';
 import { useApi, type Message } from '../../lib/api';
 
@@ -15,10 +22,12 @@ export default function Conversations() {
   const [unanswered, setUnanswered] = useState<Unanswered[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [rowsLoading, setRowsLoading] = useState(true);
+  const [unansweredLoading, setUnansweredLoading] = useState(true);
 
   useEffect(() => {
-    request<Row[]>('/admin/conversations').then(setRows).catch(() => {});
-    request<Unanswered[]>('/admin/unanswered').then(setUnanswered).catch(() => {});
+    request<Row[]>('/admin/conversations').then(setRows).catch(() => {}).finally(() => setRowsLoading(false));
+    request<Unanswered[]>('/admin/unanswered').then(setUnanswered).catch(() => {}).finally(() => setUnansweredLoading(false));
   }, [request]);
 
   useEffect(() => {
@@ -30,53 +39,107 @@ export default function Conversations() {
     setUnanswered((u) => u.filter((x) => x.id !== id));
   };
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-      <div className="space-y-6">
-        <section className="rounded-xl border bg-white shadow-sm">
-          <h2 className="border-b p-3 font-semibold">Unanswered questions <span className="text-slate-400">({unanswered.length})</span></h2>
-          <p className="px-3 pt-2 text-xs text-slate-500">The bot found nothing reliable for these. Add or improve a document, then mark them done.</p>
-          <ul className="max-h-72 overflow-y-auto p-2">
-            {unanswered.map((u) => (
-              <li key={u.id} className="flex items-start gap-2 rounded-lg p-2 hover:bg-slate-50">
-                <button onClick={() => setSelected(u.conversation_id)} className="flex-1 text-left text-sm">{u.query}</button>
-                <button onClick={() => resolve(u.id)} className="text-xs text-indigo-600 hover:underline">Done</button>
-              </li>
-            ))}
-            {unanswered.length === 0 && <li className="p-2 text-sm text-slate-400">Nothing pending.</li>}
-          </ul>
-        </section>
+  // the unanswered question may belong to a chat outside the list, so this can be undefined
+  const selectedRow = rows.find((r) => r.id === selected);
 
-        <section className="rounded-xl border bg-white shadow-sm">
-          <h2 className="border-b p-3 font-semibold">Conversations</h2>
-          <ul className="max-h-[32rem] overflow-y-auto">
-            {rows.map((r) => (
-              <li key={r.id}>
-                <button
-                  onClick={() => setSelected(r.id)}
-                  className={`w-full border-b p-3 text-left text-sm last:border-0 ${selected === r.id ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="flex-1 truncate font-medium">{r.title}</span>
-                    {r.status === 'escalated' && <span className="rounded-full bg-amber-100 px-2 text-xs text-amber-800">escalated</span>}
-                    {/* the staff member deleted it from their list; we keep it here for support */}
-                    {r.deleted_at && <span className="rounded-full bg-slate-100 px-2 text-xs text-slate-500">deleted by user</span>}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    {r.user_name ?? r.user_email ?? r.user_phone} · {r.message_count} msgs · 👍 {r.thumbs_up} 👎 {r.thumbs_down}
-                    {r.low_confidence > 0 && ` · ${r.low_confidence} unsure`} · {new Date(r.updated_at).toLocaleString()}
-                  </div>
-                </button>
-              </li>
-            ))}
-            {rows.length === 0 && <li className="p-3 text-sm text-slate-400">No conversations yet.</li>}
-          </ul>
-        </section>
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.2fr]">
+      {/* min-w-0 lets long titles shorten with "…" instead of stretching the column */}
+      <div className="min-w-0 space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">Unanswered questions <Badge variant="secondary">{unanswered.length}</Badge></CardTitle>
+            <CardDescription>The bot found nothing reliable for these. Add or improve a document, then mark them done.</CardDescription>
+          </CardHeader>
+          <CardContent className="max-h-72 overflow-y-auto px-3">
+            {unansweredLoading ? (
+              <ListSkeleton />
+            ) : unanswered.length === 0 ? (
+              <p className="flex items-center gap-2 px-3 text-sm text-muted-foreground"><CircleCheckIcon className="size-4" /> Nothing pending.</p>
+            ) : (
+              <ul>
+                {unanswered.map((u) => (
+                  <li key={u.id} className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      className="h-auto min-w-0 flex-1 justify-start py-2 text-left font-normal whitespace-normal"
+                      onClick={() => setSelected(u.conversation_id)}
+                    >
+                      {u.query}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => resolve(u.id)}><CheckIcon /> Done</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Conversations</CardTitle></CardHeader>
+          <CardContent className="max-h-128 overflow-y-auto px-3">
+            {rowsLoading ? (
+              <ListSkeleton />
+            ) : rows.length === 0 ? (
+              <p className="px-3 text-sm text-muted-foreground">No conversations yet.</p>
+            ) : (
+              <ul className="space-y-1">
+                {rows.map((r) => (
+                  <li key={r.id}>
+                    {/* render={<button/>} makes the whole row one real, keyboard-friendly button */}
+                    <Item
+                      size="xs"
+                      render={<button type="button" />}
+                      aria-pressed={selected === r.id}
+                      className="text-left hover:bg-muted/60 aria-pressed:bg-muted"
+                      onClick={() => setSelected(r.id)}
+                    >
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="flex w-full">
+                          <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                          {r.status === 'escalated' && <Badge>escalated</Badge>}
+                          {/* the staff member deleted it from their list; we keep it here for support */}
+                          {r.deleted_at && <Badge variant="outline">deleted by user</Badge>}
+                        </ItemTitle>
+                        <ItemDescription className="line-clamp-none text-xs">
+                          {r.user_name ?? r.user_email ?? r.user_phone} · {r.message_count} msgs ·{' '}
+                          <ThumbsUpIcon className="inline size-3" aria-label="Helpful" /> {r.thumbs_up}{' '}
+                          <ThumbsDownIcon className="inline size-3" aria-label="Not helpful" /> {r.thumbs_down}
+                          {r.low_confidence > 0 && ` · ${r.low_confidence} unsure`} · {new Date(r.updated_at).toLocaleString()}
+                        </ItemDescription>
+                      </ItemContent>
+                    </Item>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      <section className="rounded-xl border bg-slate-50 p-4">
-        {selected ? <MessageList messages={messages} streaming={null} /> : <p className="text-sm text-slate-400">Select a conversation to read it.</p>}
-      </section>
+      {/* on wide screens the transcript stays in view and scrolls by itself */}
+      <Card className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6.5rem)]">
+        {selected ? (
+          <>
+            <CardHeader><CardTitle className="truncate">{selectedRow?.title ?? 'Conversation'}</CardTitle></CardHeader>
+            <CardContent className="min-h-0 overflow-y-auto"><MessageList messages={messages} streaming={null} /></CardContent>
+          </>
+        ) : (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><MessageSquareTextIcon /></EmptyMedia>
+              <EmptyTitle>No conversation selected</EmptyTitle>
+              <EmptyDescription>Select a conversation to read it.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
+      </Card>
     </div>
   );
 }
+
+const ListSkeleton = () => (
+  <div className="space-y-3 px-3" role="status" aria-label="Loading">
+    <Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-9" />
+  </div>
+);

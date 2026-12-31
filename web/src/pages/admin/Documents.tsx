@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckIcon, CircleAlertIcon, ClockIcon, FileTextIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import { useApi, type Doc } from '../../lib/api';
-
-const STATUS_STYLE: Record<Doc['status'], string> = {
-  queued: 'bg-slate-100 text-slate-700',
-  processing: 'bg-amber-100 text-amber-800',
-  ready: 'bg-emerald-100 text-emerald-800',
-  failed: 'bg-red-100 text-red-800',
-};
 
 export default function Documents() {
   const { request } = useApi();
@@ -15,9 +20,12 @@ export default function Documents() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true); // first load only, not the 2-second polling
+  const [toDelete, setToDelete] = useState<Doc | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => request<Doc[]>('/admin/documents').then(setDocs).catch((e) => setError(e.message)), [request]);
+  const load = useCallback(() => request<Doc[]>('/admin/documents').then(setDocs).catch((e) => setError(e.message)).finally(() => setLoading(false)), [request]);
   useEffect(() => { load(); }, [load]);
 
   // poll while anything is still being processed
@@ -50,7 +58,6 @@ export default function Documents() {
   };
 
   const remove = async (d: Doc) => {
-    if (!confirm(`Delete "${d.title}"? The bot will stop using it.`)) return;
     await request(`/admin/documents/${d.id}`, { method: 'DELETE' });
     load();
   };
@@ -62,47 +69,112 @@ export default function Documents() {
 
   return (
     <div className="space-y-6">
-      <form onSubmit={upload} className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">Upload a troubleshooting document</h2>
-        <p className="mt-1 text-sm text-slate-500">PDF, DOCX, Markdown or TXT, up to 25 MB. Use clear headings per problem; the bot answers better.</p>
-        <div className="mt-3 flex flex-col gap-2 md:flex-row">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional, defaults to file name)" className="flex-1 rounded-lg border px-3 py-2" />
-          <input ref={fileInput} type="file" accept=".pdf,.docx,.md,.txt" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
-          <button disabled={!file || busy} className="rounded-lg bg-indigo-600 px-4 py-2 text-white disabled:opacity-40">
-            {busy ? 'Uploading…' : 'Upload'}
-          </button>
-        </div>
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-      </form>
+      <Card>
+        <CardHeader>
+          <CardTitle>Upload a troubleshooting document</CardTitle>
+          <CardDescription>PDF, DOCX, Markdown or TXT, up to 25 MB. Use clear headings per problem; the bot answers better.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={upload} className="flex flex-col gap-4 md:flex-row md:items-end">
+            <Field className="md:flex-1">
+              <FieldLabel htmlFor="doc-title">Title</FieldLabel>
+              <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Optional, defaults to file name" />
+            </Field>
+            <Field className="md:flex-1">
+              <FieldLabel htmlFor="doc-file">File</FieldLabel>
+              <Input id="doc-file" ref={fileInput} type="file" accept=".pdf,.docx,.md,.txt" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </Field>
+            <Button type="submit" disabled={!file || busy}>
+              {busy ? <><Spinner /> Uploading…</> : <><UploadIcon /> Upload</>}
+            </Button>
+          </form>
+          {error && (
+            <Alert variant="destructive" className="mt-4">
+              <CircleAlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
 
-      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b bg-slate-50 text-slate-500">
-            <tr><th className="p-3">Title</th><th className="p-3">Status</th><th className="p-3">Chunks</th><th className="p-3">Size</th><th className="p-3">Uploaded</th><th className="p-3" /></tr>
-          </thead>
-          <tbody>
-            {docs.map((d) => (
-              <tr key={d.id} className="border-b last:border-0">
-                <td className="p-3"><div className="font-medium">{d.title}</div><div className="text-xs text-slate-400">{d.fileName}</div></td>
-                <td className="p-3">
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[d.status]}`}>{d.status}</span>
-                  {d.error && <div className="mt-1 max-w-xs text-xs text-red-600">{d.error}</div>}
-                </td>
-                <td className="p-3">{d.chunkCount}</td>
-                <td className="p-3">{formatSize(d.sizeBytes)}</td>
-                <td className="p-3">{new Date(d.createdAt).toLocaleString()}</td>
-                <td className="whitespace-nowrap p-3 text-right">
-                  <button onClick={() => reindex(d)} className="mr-3 text-indigo-600 hover:underline">Re-index</button>
-                  <button onClick={() => remove(d)} className="text-red-600 hover:underline">Delete</button>
-                </td>
-              </tr>
-            ))}
-            {docs.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-slate-400">No documents yet. Upload one to give the bot something to answer from.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        <CardHeader><CardTitle>Documents</CardTitle></CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-3" role="status" aria-label="Loading documents">
+              <Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" />
+            </div>
+          ) : docs.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><FileTextIcon /></EmptyMedia>
+                <EmptyTitle>No documents yet</EmptyTitle>
+                <EmptyDescription>Upload one to give the bot something to answer from.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            // "hidden md:table-cell" columns only fit on wider screens; phones show them under the title
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Chunks</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Size</TableHead>
+                  <TableHead className="hidden md:table-cell">Uploaded</TableHead>
+                  <TableHead><span className="sr-only">Actions</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {docs.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell className="whitespace-normal wrap-anywhere">
+                      <div className="font-medium">{d.title}</div>
+                      <div className="text-xs text-muted-foreground">{d.fileName}</div>
+                      <div className="text-xs text-muted-foreground md:hidden">
+                        {d.chunkCount} chunks · {formatSize(d.sizeBytes)} · {new Date(d.createdAt).toLocaleDateString()}
+                      </div>
+                      {d.error && <div className="mt-1 text-xs text-destructive">{d.error}</div>}
+                    </TableCell>
+                    <TableCell><StatusBadge status={d.status} /></TableCell>
+                    <TableCell className="hidden text-right tabular-nums md:table-cell">{d.chunkCount}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums md:table-cell">{formatSize(d.sizeBytes)}</TableCell>
+                    <TableCell className="hidden text-muted-foreground md:table-cell">{new Date(d.createdAt).toLocaleString()}</TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="icon-sm" aria-label={`Re-index ${d.title}`} title="Re-index" onClick={() => reindex(d)}>
+                        <RefreshCwIcon />
+                      </Button>
+                      <Button
+                        variant="ghost" size="icon-sm" aria-label={`Delete ${d.title}`} title="Delete" className="hover:text-destructive"
+                        onClick={() => { setToDelete(d); setConfirmOpen(true); }}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Delete "${toDelete?.title}"?`}
+        description="The bot will stop using it."
+        onConfirm={() => { if (toDelete) remove(toDelete); }}
+      />
     </div>
   );
+}
+
+function StatusBadge({ status }: { status: Doc['status'] }) {
+  if (status === 'failed') return <Badge variant="destructive"><CircleAlertIcon /> failed</Badge>;
+  if (status === 'processing') return <Badge variant="secondary"><Spinner /> processing</Badge>;
+  if (status === 'queued') return <Badge variant="outline"><ClockIcon /> queued</Badge>;
+  return <Badge variant="secondary"><CheckIcon /> ready</Badge>;
 }
 
 // 512 → "512 B", 20480 → "20 KB", 3145728 → "3.0 MB"

@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { HeadsetIcon, ThumbsDownIcon, ThumbsUpIcon } from 'lucide-react';
 import Markdown from 'react-markdown';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { Button } from '@/components/ui/button';
+import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
+import { Message as MessageRow, MessageContent } from '@/components/ui/message';
+import { Spinner } from '@/components/ui/spinner';
+import { Toggle } from '@/components/ui/toggle';
 import type { Message } from '../lib/api';
 import SourceChips from './SourceChips';
 
@@ -20,53 +27,71 @@ export default function MessageList({ messages, streaming, onFeedback, onEscalat
   }, [messages, streaming]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       {messages.map((m) =>
         m.role === 'system' ? (
-          <div key={m.id} className="self-center rounded-full bg-amber-100 px-3 py-1 text-center text-xs text-amber-800">{m.content}</div>
+          <Marker key={m.id} className="justify-center text-center text-xs">
+            <MarkerIcon><HeadsetIcon /></MarkerIcon>
+            <MarkerContent>{m.content}</MarkerContent>
+          </Marker>
         ) : m.role === 'user' ? (
-          <div key={m.id} className="max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2 text-white">
-            {m.content}
-          </div>
+          <MessageRow key={m.id} align="end">
+            <MessageContent>
+              {/* a few old messages were photos without any text, so their content is empty */}
+              <Bubble align="end"><BubbleContent className="whitespace-pre-wrap">{m.content || '(no text)'}</BubbleContent></Bubble>
+            </MessageContent>
+          </MessageRow>
         ) : (
-          <div key={m.id} className="max-w-[90%] self-start">
-            <div className="prose-chat rounded-2xl rounded-bl-sm border bg-white px-4 py-2 shadow-sm">
-              <Markdown>{m.content}</Markdown>
-            </div>
-            {m.sources.length > 0 && <SourceChips sources={m.sources} />}
-            {onFeedback && (
-              <div className="mt-1 flex items-center gap-1 text-sm">
-                <FeedbackButton active={m.feedback === 'up'} label="Helpful" onClick={() => onFeedback(m.id, m.feedback === 'up' ? null : 'up')}>👍</FeedbackButton>
-                <FeedbackButton active={m.feedback === 'down'} label="Not helpful" onClick={() => onFeedback(m.id, m.feedback === 'down' ? null : 'down')}>👎</FeedbackButton>
-                {(m.lowConfidence || m.feedback === 'down') && onEscalate && !escalated && (
-                  <button onClick={onEscalate} className="ml-2 rounded-full border border-indigo-300 px-3 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50">
-                    Talk to support
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          <MessageRow key={m.id}>
+            <MessageContent>
+              <Answer text={m.content} />
+              {m.sources.length > 0 && <SourceChips sources={m.sources} />}
+              {onFeedback && (
+                <div className="-ml-2 flex items-center gap-1">
+                  <Toggle
+                    size="sm" aria-label="Helpful" title="Helpful" className="text-muted-foreground aria-pressed:text-foreground"
+                    pressed={m.feedback === 'up'}
+                    onPressedChange={(pressed) => onFeedback(m.id, pressed ? 'up' : null)}
+                  >
+                    <ThumbsUpIcon />
+                  </Toggle>
+                  <Toggle
+                    size="sm" aria-label="Not helpful" title="Not helpful" className="text-muted-foreground aria-pressed:text-foreground"
+                    pressed={m.feedback === 'down'}
+                    onPressedChange={(pressed) => onFeedback(m.id, pressed ? 'down' : null)}
+                  >
+                    <ThumbsDownIcon />
+                  </Toggle>
+                  {(m.lowConfidence || m.feedback === 'down') && onEscalate && !escalated && (
+                    <Button variant="outline" size="sm" className="ml-1" onClick={onEscalate}><HeadsetIcon /> Talk to support</Button>
+                  )}
+                </div>
+              )}
+            </MessageContent>
+          </MessageRow>
         ),
       )}
       {streaming !== null && (
-        <div className="prose-chat max-w-[90%] self-start rounded-2xl rounded-bl-sm border bg-white px-4 py-2 shadow-sm">
-          {streaming ? <Markdown>{streaming}</Markdown> : <span className="animate-pulse text-slate-400">Looking that up…</span>}
-        </div>
+        <MessageRow>
+          <MessageContent>
+            {streaming ? (
+              <Answer text={streaming} />
+            ) : (
+              <Marker role="status"><Spinner /><MarkerContent>Looking that up…</MarkerContent></Marker>
+            )}
+          </MessageContent>
+        </MessageRow>
       )}
       <div ref={end} />
     </div>
   );
 }
 
-function FeedbackButton({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
+/** A bot reply: Markdown on the plain page background ("ghost" = no bubble colour). */
+function Answer({ text }: { text: string }) {
   return (
-    <button
-      aria-label={label}
-      aria-pressed={active}
-      onClick={onClick}
-      className={`rounded px-1.5 py-0.5 ${active ? 'bg-indigo-100' : 'opacity-50 hover:opacity-100'}`}
-    >
-      {children}
-    </button>
+    <Bubble variant="ghost">
+      <BubbleContent className="prose-chat"><Markdown>{text}</Markdown></BubbleContent>
+    </Bubble>
   );
 }
